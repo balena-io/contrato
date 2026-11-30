@@ -11,8 +11,9 @@
 //! variants and aliases. Direct mutation of the underlying raw data is not
 //! supported; callers round-trip through JSON if they need to transform a
 //! contract. Children are managed through `add_child` / `remove_child` /
-//! `add_children`, which keep the derived state (children tree,
-//! requirements index, cached hash) in sync after every mutation.
+//! `add_children`, and requirements are appended with `add_requirement`;
+//! these keep the derived state (children tree, requirements index,
+//! cached hash) in sync after every mutation.
 //!
 //! Construction and child mutation are fallible — see [`Error`] — and a
 //! mutation that fails leaves the contract as it was.
@@ -135,8 +136,9 @@ pub struct Contract {
     /// reaches it — `PartialEq`, `std::hash::Hash`,
     /// [`ContractIndex::insert_all`](crate::index::ContractIndex)). Any
     /// mutation that changes `raw` must invalidate this cell; in
-    /// practice [`Self::rebuild`] does so for every mutator, so callers
-    /// only need to call `rebuild` after touching `raw`.
+    /// practice [`Self::rebuild_requirements`] (called by
+    /// [`Self::rebuild`]) does so for every mutator, so callers only
+    /// need to call one of them after touching `raw`.
     hash: OnceLock<String>,
 
     /// Indexed children contracts, populated from `raw.children` at
@@ -258,16 +260,21 @@ impl Contract {
     ///   index is empty, `raw.children` is cleared to `None` so that the
     ///   serialized form stays in sync with the index — important when
     ///   [`Self::remove_child`] empties the index.
-    /// - Resets and repopulates the requirements index.
-    /// - Invalidates the lazy hash cell, since `raw` has potentially
-    ///   changed.
+    /// - Rebuilds the requirements index and invalidates the hash via
+    ///   [`Self::rebuild_requirements`].
     fn rebuild(&mut self) {
         self.raw.body.children = if self.children.is_empty() {
             None
         } else {
             Some(children_tree::build(&self.children))
         };
+        self.rebuild_requirements();
+    }
 
+    /// Resets and repopulates the requirements index from
+    /// `raw.requires`, then invalidates the lazy hash cell, since `raw`
+    /// has potentially changed.
+    fn rebuild_requirements(&mut self) {
         let mut requirements = RequirementsIndex {
             compiled: IndexSet::with_capacity(self.raw.body.requires.len()),
             ..RequirementsIndex::default()
@@ -595,6 +602,35 @@ impl Contract {
             self.rebuild();
         }
         Ok(self)
+    }
+
+    /// Appends a requirement to this contract's `requires` list.
+    ///
+    /// Adding a requirement equal to one already present is a no-op.
+    /// `{{this.*}}` placeholders in the requirement are not resolved;
+    /// call [`Self::interpolate`] afterwards to resolve them.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use contrato::{Contract, Requirement};
+    /// use serde_json::json;
+    ///
+    /// let mut app = Contract::try_from(json!({ "type": "sw.application", "slug": "my-app" }))?;
+    /// let glibc: Requirement = serde_json::from_value(json!({
+    ///     "type": "sw.library", "slug": "glibc", "version": ">=2.17"
+    /// }))?;
+    ///
+    /// app.add_requirement(glibc);
+    /// assert_eq!(app.requirement_types().collect::<Vec<_>>(), ["sw.library"]);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn add_requirement(&mut self, requirement: Requirement) -> &mut Self {
+        if !self.raw.body.requires.contains(&requirement) {
+            self.raw.body.requires.push(requirement);
+            self.rebuild_requirements();
+        }
+        self
     }
 
     /// Looks up a direct child contract by its [`hash`](Self::hash).
@@ -2141,6 +2177,55 @@ mod tests {
             0,
             "unknown requirement type returns empty iterator"
         );
+    }
+
+    #[test]
+    fn add_requirement_updates_requires_index_and_hash() {
+        let mut c = stack_with_requires(json!([{"type": "arch.sw", "slug": "armv7hf"}]));
+
+        let req = json!({
+            "or": [
+                {"type": "sw.os", "slug": "debian"},
+                {"type": "sw.os", "slug": "fedora"}
+            ]
+        });
+        c.add_requirement(serde_json::from_value(req.clone()).unwrap());
+
+        // Equality compares hashes of `raw`, so this also covers
+        // `raw.requires` and hash invalidation.
+        let expected = stack_with_requires(json!([{"type": "arch.sw", "slug": "armv7hf"}, req]));
+        assert_eq!(c, expected);
+        assert_eq!(c.requirements.compiled.len(), 2);
+        assert_eq!(c.requirement_matchers_for_type("sw.os").count(), 2);
+    }
+
+    #[test]
+    fn add_requirement_duplicate_is_noop() {
+        let mut c = stack_with_requires(json!([{"type": "arch.sw", "slug": "armv7hf"}]));
+        let original = c.hash().to_string();
+
+        c.add_requirement(
+            serde_json::from_value(json!({"type": "arch.sw", "slug": "armv7hf"})).unwrap(),
+        );
+
+        assert_eq!(c.requirements.compiled.len(), 1);
+        assert_eq!(c.hash(), original);
+    }
+
+    #[test]
+    fn add_requirement_affects_satisfaction_checks() {
+        let os = contract(json!({
+            "type": "sw.os",
+            "slug": "balenaos",
+            "children": [{"type": "arch.sw", "slug": "aarch64"}]
+        }));
+        let mut app = contract(json!({"type": "sw.application", "slug": "app"}));
+        assert!(os.satisfies_child_contract(&app, None));
+
+        app.add_requirement(
+            serde_json::from_value(json!({"type": "arch.sw", "slug": "armv7hf"})).unwrap(),
+        );
+        assert!(!os.satisfies_child_contract(&app, None));
     }
 
     // ── build ────────────────────────────────────────────────────────────

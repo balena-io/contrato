@@ -56,7 +56,7 @@ describe('Contract templates', () => {
 				new Contract({
 					type: 'sw.os',
 					slug: '{{this.data.name}}',
-					data: { name: '1debian' },
+					data: { name: '-debian' },
 				}),
 		).to.throw('invalid slug');
 	});

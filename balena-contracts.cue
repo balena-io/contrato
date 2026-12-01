@@ -23,7 +23,7 @@ info: {
 #Type: =~"^[a-zA-Z][a-zA-Z0-9.-]*$"
 
 // A slug string
-#Slug: =~"^[a-zA-Z][a-zA-Z0-9-.]*$"
+#Slug: =~"^[a-zA-Z0-9][a-zA-Z0-9-.]*$"
 
 // Uniform resource location
 #URL: "^(http|https|file)://.+$"

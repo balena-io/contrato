@@ -1,4 +1,22 @@
 - commits:
+    - subject: Allow a slug to start with a digit
+      hash: f9573a7cf4506e7e578c1d828e7b14e01f2c8805
+      body: |
+        Device type slugs such as 243390-rpi3 are in use, but validate_slug
+        required a letter first. Accept a digit as well for slugs, aliases
+        and canonical slugs. Contract types still must start with a letter.
+
+        A slug with any other leading character is reported as an invalid
+        character, so the public InvalidIdentifier enum is unchanged.
+      footer:
+        Change-type: patch
+        change-type: patch
+      author: guille-vega
+      nested: []
+  version: 0.18.4
+  title: ""
+  date: 2026-12-01T14:52:31.389Z
+- commits:
     - subject: Add TryFrom<Value> for Contract and RawContract
       hash: eb97564b82925f75870d2a13b7a9ed5273fd159e
       body: |

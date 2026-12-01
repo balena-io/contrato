@@ -49,12 +49,19 @@ impl std::error::Error for InvalidIdentifier {}
 
 /// Checks a string as an ASCII letter followed by ASCII letters, digits or one
 /// of `extra`.
-fn check_pattern(s: &str, extra: &[char]) -> Result<(), InvalidIdentifier> {
+///
+/// With `digit_start`, the first character may also be an ASCII digit; any
+/// other first character is then reported as an invalid character.
+fn check_pattern(s: &str, extra: &[char], digit_start: bool) -> Result<(), InvalidIdentifier> {
     let mut chars = s.chars();
     let Some(first) = chars.next() else {
         return Err(InvalidIdentifier::Empty);
     };
-    if !first.is_ascii_alphabetic() {
+    if digit_start {
+        if !first.is_ascii_alphanumeric() {
+            return Err(InvalidIdentifier::Character(s.to_owned(), first));
+        }
+    } else if !first.is_ascii_alphabetic() {
         return Err(InvalidIdentifier::Start(s.to_owned()));
     }
     for c in chars {
@@ -73,7 +80,7 @@ fn check_pattern(s: &str, extra: &[char]) -> Result<(), InvalidIdentifier> {
 /// A value carrying a `{{...}}` template expression is deferred whole: its
 /// final form is only known once the contract is interpolated.
 pub(crate) fn validate_kind(s: &str) -> Result<(), InvalidIdentifier> {
-    if let Err(e) = check_pattern(s, &['-', '.']) {
+    if let Err(e) = check_pattern(s, &['-', '.'], false) {
         if template::has_template(s) {
             return Ok(());
         }
@@ -87,11 +94,12 @@ pub(crate) fn validate_kind(s: &str) -> Result<(), InvalidIdentifier> {
 
 /// Validates a slug
 ///
-/// The type must have the format `^[a-zA-Z][a-zA-Z0-9.-+]*$`
+/// The slug must have the format `^[a-zA-Z0-9][a-zA-Z0-9.-+]*$`. Unlike a
+/// type, it may start with a digit, as in `243390-rpi3`.
 ///
 /// Template expressions are deferred as in [`validate_kind`].
 pub(crate) fn validate_slug(s: &str) -> Result<(), InvalidIdentifier> {
-    match check_pattern(s, &['-', '.', '+']) {
+    match check_pattern(s, &['-', '.', '+'], true) {
         Err(_) if template::has_template(s) => Ok(()),
         result => result,
     }
@@ -901,6 +909,8 @@ mod tests {
             "debian.",
             "odroid-u3+",
             "d",
+            "243390-rpi3",
+            "1debian",
         ] {
             assert!(
                 parse(json!({"type": "sw.os", "slug": slug})).is_ok(),
@@ -929,8 +939,9 @@ mod tests {
 
     #[test]
     fn contract_rejects_invalid_slug_fields() {
-        let err = parse(json!({"type": "sw.os", "slug": "1debian"})).unwrap_err();
+        let err = parse(json!({"type": "sw.os", "slug": "-debian"})).unwrap_err();
         assert!(err.contains("invalid slug"), "{err}");
+        assert!(err.contains("invalid character '-'"), "{err}");
 
         let err = parse(json!({"type": "sw.os", "canonicalSlug": "Debian Wheezy"})).unwrap_err();
         assert!(err.contains("invalid slug"), "{err}");

@@ -128,12 +128,17 @@ describe('Blueprint reproduce', () => {
 		// so an invalid result surfaces from the iterator, not the constructor.
 		const blueprint = new Blueprint(
 			{ 'sw.os': 1 },
-			{ type: 'meta.context', slug: '{{this.children.sw.os.version}}' },
+			{ type: 'meta.context', slug: '{{this.children.sw.os.name}}' },
 		);
 
 		const container = new Contract({ type: 'meta.universe' });
 		container.addChild(
-			new Contract({ type: 'sw.os', slug: 'debian', version: '2.0.0' }),
+			new Contract({
+				type: 'sw.os',
+				slug: 'debian',
+				name: 'Debian Wheezy',
+				version: '2.0.0',
+			}),
 		);
 
 		const contexts = blueprint.reproduce(container);

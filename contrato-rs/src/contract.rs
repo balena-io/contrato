@@ -1790,10 +1790,10 @@ mod tests {
                 json!({
                     "type": "sw.os",
                     "slug": "{{this.data.name}}",
-                    "data": { "name": "1debian" }
+                    "data": { "name": "-debian" }
                 }),
                 "slug",
-                "1debian",
+                "-debian",
             ),
             (
                 json!({

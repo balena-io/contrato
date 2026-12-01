@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](http://semver.org/).
 
 ## v0.0.6 - 2018-08-17
 
+# v0.18.5
+## (2026-12-01)
+
+* Add Contract::add_requirement [Felipe Lalanne]
+
 # v0.18.4
 ## (2026-12-01)
 

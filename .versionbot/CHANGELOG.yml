@@ -1,4 +1,19 @@
 - commits:
+    - subject: Add Contract::add_requirement
+      hash: d0e4042f4c6ac56acff041f1f80357ce47d9d001
+      body: |
+        Allows appending a requirement to an existing contract, rebuilding the
+        requirements index. This allows editing a contract without the need for
+        a JSON round-trip.
+      footer:
+        Change-type: patch
+        change-type: patch
+      author: Felipe Lalanne
+      nested: []
+  version: 0.18.5
+  title: ""
+  date: 2026-12-01T18:53:54.233Z
+- commits:
     - subject: Allow a slug to start with a digit
       hash: f9573a7cf4506e7e578c1d828e7b14e01f2c8805
       body: |
